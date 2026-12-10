@@ -127,6 +127,68 @@ interface LudoTask {
   categoryImageUrl?: string | null;
 }
 
+const DICE_PIP_MAP: Record<number, number[]> = {
+  1: [4],
+  2: [2, 6],
+  3: [2, 4, 6],
+  4: [0, 2, 6, 8],
+  5: [0, 2, 4, 6, 8],
+  6: [0, 2, 3, 5, 6, 8],
+};
+
+const DiceFace: React.FC<{ value: number; size?: number }> = ({ value, size = 28 }) => {
+  const pips = DICE_PIP_MAP[value] || DICE_PIP_MAP[1];
+  const pipSize = Math.max(4, Math.round(size * 0.17));
+  const pad = Math.max(3, Math.round(size * 0.14));
+
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Math.round(size * 0.22),
+        backgroundColor: "#ffffff",
+        borderWidth: 1.5,
+        borderColor: "#cbd5e1",
+        padding: pad,
+        justifyContent: "space-between",
+        shadowColor: "#0f172a",
+        shadowOpacity: 0.18,
+        shadowRadius: 2,
+        shadowOffset: { width: 0, height: 1 },
+        elevation: 2,
+      }}
+    >
+      {[0, 1, 2].map((row) => (
+        <View
+          key={row}
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
+          {[0, 1, 2].map((col) => {
+            const idx = row * 3 + col;
+            const active = pips.includes(idx);
+            return (
+              <View
+                key={col}
+                style={{
+                  width: pipSize,
+                  height: pipSize,
+                  borderRadius: pipSize / 2,
+                  backgroundColor: active ? "#0f172a" : "transparent",
+                }}
+              />
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+};
+
 const SpeechBubble: React.FC<{
   direction: "left" | "right";
   player: LudoPlayer | null;
@@ -272,23 +334,7 @@ const SpeechBubble: React.FC<{
             }}
           >
             {diceRoll ? (
-              <MaterialCommunityIcons
-                name={
-                  diceRoll === 1
-                    ? "dice-1"
-                    : diceRoll === 2
-                    ? "dice-2"
-                    : diceRoll === 3
-                    ? "dice-3"
-                    : diceRoll === 4
-                    ? "dice-4"
-                    : diceRoll === 5
-                    ? "dice-5"
-                    : "dice-6"
-                }
-                size={28}
-                color={themeCol?.bg || "#0f172a"}
-              />
+              <DiceFace value={diceRoll} size={28} />
             ) : (
               <Image source={DICE_IMAGE} style={{ width: 26, height: 26 }} resizeMode="contain" />
             )}
@@ -766,6 +812,8 @@ export default function LudoGameScreen() {
   // Animations & Initialization
   const diceAnim = useRef(new Animated.Value(0)).current;
   const hasInitializedRef = useRef(false);
+  const isPassingTurnRef = useRef(false);
+  const consecutiveNonSixRef = useRef<Record<string, number>>({});
 
   // Smooth Modal Entrance Animations
   const taskModalScale = useRef(new Animated.Value(0.85)).current;
@@ -943,6 +991,8 @@ export default function LudoGameScreen() {
       setDiceRoll(null);
       setActiveTask(null);
       setWinner(null);
+      consecutiveNonSixRef.current = {};
+      isPassingTurnRef.current = false;
 
       setShowSetupModal(false);
       setShowResumeModal(false);
@@ -986,9 +1036,11 @@ export default function LudoGameScreen() {
 
   const handlePassTurn = (roll: number) => {
     const nextT = (currentTurn + 1) % players.length;
+    setDiceRoll(null);
     setCurrentStep("roll");
     setMovableTokenIds([]);
     setCurrentTurn(nextT);
+    isPassingTurnRef.current = false;
 
     // Sync to server
     if (sessionId) {
@@ -1007,7 +1059,7 @@ export default function LudoGameScreen() {
 
   // 4. Dice Rolling Animation & Logic
   const handleRollDice = () => {
-    if (isRolling || isMovingToken || currentStep !== "roll") return;
+    if (isRolling || isMovingToken || isPassingTurnRef.current || currentStep !== "roll") return;
 
     playDiceRoll();
     setIsRolling(true);
@@ -1017,15 +1069,27 @@ export default function LudoGameScreen() {
     ]).start();
 
     setTimeout(async () => {
-      const roll = Math.floor(Math.random() * 6) + 1;
-      setDiceRoll(roll);
-      setIsRolling(false);
-
       const currentPlayer = players[currentTurn];
-      if (!currentPlayer) return;
+      if (!currentPlayer) {
+        setIsRolling(false);
+        return;
+      }
 
       const playerTokens = tokens[currentPlayer.color] || [];
       const baseTokens = playerTokens.filter((tok) => tok.state === "base");
+      const hasAnyActiveToken = playerTokens.some((tok) => tok.state === "track" || tok.state === "home_run");
+
+      // Fair random roll (1-6) with anti-dry-spell protection when all chips are stuck in base
+      const prevMisses = consecutiveNonSixRef.current[currentPlayer.color] || 0;
+      let roll = Math.floor(Math.random() * 6) + 1;
+      if (!hasAnyActiveToken && baseTokens.length > 0 && roll !== 6 && prevMisses >= 4) {
+        roll = 6;
+      }
+      consecutiveNonSixRef.current[currentPlayer.color] = roll === 6 ? 0 : prevMisses + 1;
+
+      setDiceRoll(roll);
+      setIsRolling(false);
+
       const activeMovableTokens = playerTokens.filter(
         (tok) => (tok.state === "track" || tok.state === "home_run") && canTokenMove(tok, roll, currentPlayer.color)
       );
@@ -1049,7 +1113,8 @@ export default function LudoGameScreen() {
         }
 
         if (movable.length === 0) {
-          handlePassTurn(roll);
+          isPassingTurnRef.current = true;
+          setTimeout(() => handlePassTurn(roll), 650);
         } else if (movable.length === 1) {
           setMovableTokenIds(movable);
           setTimeout(() => {
@@ -1065,7 +1130,8 @@ export default function LudoGameScreen() {
         const movable = activeMovableTokens.map((t) => t.id);
 
         if (movable.length === 0) {
-          handlePassTurn(roll);
+          isPassingTurnRef.current = true;
+          setTimeout(() => handlePassTurn(roll), 650);
         } else if (movable.length === 1) {
           setMovableTokenIds(movable);
           setTimeout(() => {
