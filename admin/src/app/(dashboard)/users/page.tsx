@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
-import { Users, Search, UserCheck, UserX, Mail, Calendar, Heart, Loader2, RefreshCw, Eye, Edit } from "lucide-react";
+import { Users, Search, UserCheck, UserX, Mail, Calendar, Heart, Loader2, RefreshCw, Eye, Edit, Trash2 } from "lucide-react";
+import { useConfirm } from "@/components/ConfirmProvider";
+import toast from "react-hot-toast";
 
 interface AppUser {
   uid: string;
@@ -37,8 +39,10 @@ export default function AppUsersPage() {
 
   const [data, setData] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deletingUid, setDeletingUid] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const confirm = useConfirm();
 
   const fetchData = async () => {
     if (!token) return;
@@ -59,6 +63,38 @@ export default function AppUsersPage() {
   };
 
   useEffect(() => { if (token) fetchData(); }, [token]);
+
+  const handleDeleteUser = async (uid: string, name: string | null, email: string | null) => {
+    if (!token) return;
+    const isConfirmed = await confirm({
+      title: "Delete User Permanently",
+      message: `Are you sure you want to delete ${name || email || uid} from the database, server, and Firebase Authentication? This action cannot be undone.`,
+      confirmText: "Delete User",
+      cancelText: "Cancel",
+    });
+    if (!isConfirmed) return;
+
+    setDeletingUid(uid);
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/admin/app-users/${encodeURIComponent(uid)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Failed to delete user");
+
+      setData((prev) => prev.filter((row) => row.user.uid !== uid));
+      if (json.deletedFromFirebase) {
+        toast.success("User deleted from DB, server, and Firebase!");
+      } else {
+        toast.success(`User deleted from DB & server. (${json.firebaseMessage || "Firebase Admin not configured"})`);
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Failed to delete user");
+    } finally {
+      setDeletingUid(null);
+    }
+  };
 
   const filtered = data.filter((row) => {
     const q = search.toLowerCase();
@@ -216,6 +252,18 @@ export default function AppUsersPage() {
                           <Link href={`/users/edit/${u.uid}`} title="Edit User" className="p-1.5 text-slate-500 hover:text-[#5e51d9] hover:bg-slate-100 rounded-lg transition-colors">
                             <Edit className="w-4.5 h-4.5" />
                           </Link>
+                          <button
+                            onClick={() => handleDeleteUser(u.uid, u.name, u.email)}
+                            disabled={deletingUid === u.uid}
+                            title="Delete User (DB & Firebase)"
+                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
+                          >
+                            {deletingUid === u.uid ? (
+                              <Loader2 className="w-4.5 h-4.5 animate-spin text-red-500" />
+                            ) : (
+                              <Trash2 className="w-4.5 h-4.5" />
+                            )}
+                          </button>
                         </div>
                       </td>
                     </tr>

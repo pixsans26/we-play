@@ -82,7 +82,7 @@ const TRACK_COORDS: Array<[number, number]> = [
 ];
 
 const SAFE_STAR_STEPS = [1, 9, 14, 22, 27, 35, 40, 48];
-const GATEWAY_STEPS = [12, 120, 25, 250, 38, 380, 51, 510];
+const GATEWAY_STEPS = [100, 12, 120, 25, 250, 38, 380, 51, 510];
 const HOME_MILESTONES = [901, 902, 903, 904];
 
 // Home run paths [col, row]
@@ -492,15 +492,12 @@ export default function LudoTasksPage() {
                 Gateways:
               </span>
               {[
-                { label: "Red Own", step: 51 },
-                { label: "Red Other", step: 510 },
-                { label: "Green Own", step: 12 },
-                { label: "Green Other", step: 120 },
-                { label: "Yellow Own", step: 25 },
-                { label: "Yellow Other", step: 250 },
-                { label: "Blue Own", step: 38 },
-                { label: "Blue Other", step: 380 },
-              ].map(({ label, step }) => (
+                { label: "Own Home Entry (All Colors)", short: "Own (#100)", step: 100 },
+                { label: "Other Color at Red Entry (#120)", short: "Red Other (#120)", step: 120 },
+                { label: "Other Color at Green Entry (#250)", short: "Green Other (#250)", step: 250 },
+                { label: "Other Color at Yellow Entry (#380)", short: "Yellow Other (#380)", step: 380 },
+                { label: "Other Color at Blue Entry (#510)", short: "Blue Other (#510)", step: 510 },
+              ].map(({ label, short, step }) => (
                 <button
                   key={`gw-${step}`}
                   onClick={() => setSelectedStep(step)}
@@ -511,7 +508,7 @@ export default function LudoTasksPage() {
                   }`}
                   title={label}
                 >
-                  #{step}
+                  {short}
                 </button>
               ))}
             </div>

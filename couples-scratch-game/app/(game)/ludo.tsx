@@ -22,7 +22,7 @@ import ConfettiCannon from "react-native-confetti-cannon";
 import { useThemeStore, getTheme } from "@/store/themeStore";
 import { useAuthStore } from "@/store/authStore";
 import { env } from "@/lib/env";
-import { apiFetch, getAvatarSource } from "@/lib/apiClient";
+import { apiFetch, getAvatarSource, getImageUrl } from "@/lib/apiClient";
 import { CustomAlertModal } from "@/components/CustomAlertModal";
 import { useSound } from "@/hooks/useSound";
 import { showConfirm, showAlert } from "@/lib/alert";
@@ -1282,10 +1282,8 @@ export default function LudoGameScreen() {
         landedStepType = "home_entry";
         const gwOwnerColor = GATEWAY_STEP_TO_COLOR[landedStepNumber];
         const isOwnGateway = color === gwOwnerColor;
-        // Own color uses 12, 25, 38, 51. Other color uses 120, 250, 380, 510.
-        if (!isOwnGateway) {
-          landedStepNumber = landedStepNumber * 10;
-        }
+        // Own color home entry shares unified step 100 for all colors; other color uses 120, 250, 380, 510.
+        landedStepNumber = isOwnGateway ? 100 : landedStepNumber * 10;
       } else {
         landedStepType = "normal";
       }
@@ -1359,8 +1357,22 @@ export default function LudoGameScreen() {
     let match = allTasks.find((t) => t.stepNumber === stepNumber);
     if (match) return match;
 
-    // 2. Try stepType match
-    const typeMatches = allTasks.filter((t) => t.stepType === stepType);
+    // 1b. For unified Own Home Entry (step 100), fall back to any legacy own-gateway step (12, 25, 38, 51)
+    if (stepNumber === 100) {
+      match = allTasks.find(
+        (t) => t.stepType === "home_entry" && [12, 25, 38, 51].includes(t.stepNumber ?? -1)
+      );
+      if (match) return match;
+    }
+
+    // 2. Try stepType match (keep own-color 100 separate from other-color 120/250/380/510 when possible)
+    let typeMatches = allTasks.filter((t) => t.stepType === stepType);
+    if (stepType === "home_entry" && stepNumber !== 100) {
+      const otherGatewayMatches = typeMatches.filter((t) => t.stepNumber !== 100);
+      if (otherGatewayMatches.length > 0) {
+        typeMatches = otherGatewayMatches;
+      }
+    }
     if (typeMatches.length > 0) {
       return typeMatches[Math.floor(Math.random() * typeMatches.length)];
     }
@@ -2179,13 +2191,9 @@ export default function LudoGameScreen() {
                   shadowOffset: { width: 0, height: 3 },
                 }}
               >
-                {activeTask.categoryImageUrl ? (
+                {getImageUrl(activeTask.categoryImageUrl) ? (
                   <Image
-                    source={{
-                      uri: activeTask.categoryImageUrl.startsWith("http")
-                        ? activeTask.categoryImageUrl
-                        : `${env.EXPO_PUBLIC_API_URL}${activeTask.categoryImageUrl}`,
-                    }}
+                    source={{ uri: getImageUrl(activeTask.categoryImageUrl)! }}
                     style={{ width: 44, height: 44, borderRadius: 22 }}
                     resizeMode="cover"
                   />
@@ -2229,13 +2237,9 @@ export default function LudoGameScreen() {
                       marginBottom: 10,
                     }}
                   >
-                    {activeTask.categoryImageUrl ? (
+                    {getImageUrl(activeTask.categoryImageUrl) ? (
                       <Image
-                        source={{
-                          uri: activeTask.categoryImageUrl.startsWith("http")
-                            ? activeTask.categoryImageUrl
-                            : `${env.EXPO_PUBLIC_API_URL}${activeTask.categoryImageUrl}`,
-                        }}
+                        source={{ uri: getImageUrl(activeTask.categoryImageUrl)! }}
                         style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
                         resizeMode="cover"
                       />
@@ -2266,7 +2270,7 @@ export default function LudoGameScreen() {
               </Text>
 
               {/* Step / Task Image (if uploaded) */}
-              {activeTask.imageUrl ? (
+              {getImageUrl(activeTask.imageUrl) ? (
                 <View
                   style={{
                     width: "100%",
@@ -2284,11 +2288,7 @@ export default function LudoGameScreen() {
                   }}
                 >
                   <Image
-                    source={{
-                      uri: activeTask.imageUrl.startsWith("http")
-                        ? activeTask.imageUrl
-                        : `${env.EXPO_PUBLIC_API_URL}${activeTask.imageUrl}`,
-                    }}
+                    source={{ uri: getImageUrl(activeTask.imageUrl)! }}
                     style={{ width: "100%", height: "100%" }}
                     resizeMode="cover"
                   />

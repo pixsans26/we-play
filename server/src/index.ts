@@ -83,6 +83,7 @@ const broadcastAdminEvent = (data: any) => {
 
 // ─── JWT Authentication Middleware ──────────────────────────────────────────
 import { authenticateToken } from "./middleware/auth";
+import { deleteFirebaseAuthUser } from "./lib/firebaseAdmin";
 export { authenticateToken };
 
 // ─── Token Generation Endpoint ──────────────────────────────────────────────
@@ -764,6 +765,71 @@ app.put("/api/admin/app-users/:uid", authenticateToken, upload.single("avatar"),
   } catch (err) {
     console.error("[PUT /api/admin/app-users/:uid]", err);
     res.status(500).json({ error: "Failed to update user" });
+  }
+});
+
+// Delete a single app user from DB, server, and Firebase Authentication
+app.delete("/api/admin/app-users/:uid", authenticateToken, async (req: Request, res: Response) => {
+  try {
+    const uid = String(req.params.uid);
+
+    // 1. Delete user's personal progress, task history, cycle records, and ludo sessions
+    await db.delete(cycleHistory).where(eq(cycleHistory.femaleUid, uid)).catch(() => {});
+    await db.delete(cycleTracking).where(eq(cycleTracking.femaleUid, uid)).catch(() => {});
+    await db.delete(taskHistory).where(sql`${taskHistory.userUid} = ${uid} OR ${taskHistory.performerUid} = ${uid}`).catch(() => {});
+    await db.delete(userProgress).where(eq(userProgress.userUid, uid)).catch(() => {});
+    await db.delete(ludoGameSessions).where(eq(ludoGameSessions.creatorUid, uid)).catch(() => {});
+
+    // 2. Clean up couple linkage
+    const coupleRows = await db
+      .select()
+      .from(couple)
+      .where(sql`${couple.partnerAUid} = ${uid} OR ${couple.partnerBUid} = ${uid}`);
+
+    for (const c of coupleRows) {
+      if (c.partnerAUid === uid) {
+        await db.delete(cycleHistory).where(eq(cycleHistory.coupleId, c.id)).catch(() => {});
+        await db.delete(cycleTracking).where(eq(cycleTracking.coupleId, c.id)).catch(() => {});
+        await db.delete(userProgress).where(eq(userProgress.coupleId, c.id)).catch(() => {});
+        await db.delete(ludoGameSessions).where(eq(ludoGameSessions.coupleId, c.id)).catch(() => {});
+        await db.delete(couple).where(eq(couple.id, c.id)).catch(() => {});
+      } else if (c.partnerBUid === uid) {
+        await db
+          .update(couple)
+          .set({
+            partnerBUid: null,
+            partnerBName: null,
+            partnerBAge: null,
+            partnerBGender: null,
+            whatBLikes: null,
+            status: "pending",
+          })
+          .where(eq(couple.id, c.id))
+          .catch(() => {});
+      }
+    }
+
+    // 3. Delete user record from app_users
+    await db.delete(appUsers).where(eq(appUsers.uid, uid));
+
+    // 4. Delete user from Firebase Authentication
+    const fbResult = await deleteFirebaseAuthUser(uid);
+
+    broadcastAdminEvent({
+      type: "USER_DELETED",
+      message: `User ${uid} was deleted by an administrator.`,
+    });
+
+    res.json({
+      success: true,
+      uid,
+      deletedFromDb: true,
+      deletedFromFirebase: fbResult.deleted,
+      firebaseMessage: fbResult.message,
+    });
+  } catch (err) {
+    console.error("[DELETE /api/admin/app-users/:uid]", err);
+    res.status(500).json({ error: "Failed to delete user" });
   }
 });
 

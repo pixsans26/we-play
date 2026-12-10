@@ -4,9 +4,10 @@ import { env } from "@/lib/env";
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useParams, useRouter } from "next/navigation";
-import { Loader2, ArrowLeft, User, Heart, Calendar, Mail, UserCheck, ShieldAlert, Sparkles, Unplug } from "lucide-react";
+import { Loader2, ArrowLeft, User, Heart, Calendar, Mail, UserCheck, ShieldAlert, Sparkles, Unplug, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useConfirm } from "@/components/ConfirmProvider";
+import toast from "react-hot-toast";
 
 const LEVEL_BADGES: Record<number, { emoji: string; label: string }> = {
   1: { emoji: "🌱", label: "New Couple" },
@@ -73,6 +74,7 @@ export default function UserDetailPage() {
   const token = session?.user ? (session.user as any).backendToken : "";
 
   const [loading, setLoading] = useState(true);
+  const [deleting, setDeleting] = useState(false);
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState("");
 
@@ -129,6 +131,37 @@ export default function UserDetailPage() {
     }
   };
 
+  const handleDeleteUser = async () => {
+    if (!token) return;
+    const isConfirmed = await confirm({
+      title: "Delete User Permanently",
+      message: "Are you sure you want to delete this user from the database, server, and Firebase Authentication? This action cannot be undone.",
+      confirmText: "Delete User",
+      cancelText: "Cancel",
+    });
+    if (!isConfirmed) return;
+
+    setDeleting(true);
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/admin/app-users/${encodeURIComponent(String(uid))}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Failed to delete user");
+
+      if (json.deletedFromFirebase) {
+        toast.success("User deleted from DB, server, and Firebase!");
+      } else {
+        toast.success(`User deleted from DB & server. (${json.firebaseMessage || "Firebase Admin not configured"})`);
+      }
+      router.push("/users");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to delete user");
+      setDeleting(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center h-full pt-20">
@@ -177,12 +210,22 @@ export default function UserDetailPage() {
             User Details
           </h1>
         </div>
-        <Link
-          href={`/users/edit/${user.uid}`}
-          className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl hover:bg-indigo-700 transition-colors text-sm font-bold shadow-sm shadow-indigo-600/20 text-center"
-        >
-          Edit Profile Details
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            href={`/users/edit/${user.uid}`}
+            className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl hover:bg-indigo-700 transition-colors text-sm font-bold shadow-sm shadow-indigo-600/20 text-center"
+          >
+            Edit Profile Details
+          </Link>
+          <button
+            onClick={handleDeleteUser}
+            disabled={deleting}
+            className="flex items-center gap-2 bg-red-50 text-red-600 border border-red-200 px-4 py-2.5 rounded-xl hover:bg-red-100 transition-colors text-sm font-bold disabled:opacity-50"
+          >
+            {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+            Delete User
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">

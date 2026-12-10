@@ -39,6 +39,12 @@ export const apiFetch = async (url: string, options: RequestInit = {}) => {
 
 export const getAvatarUrl = (path?: string | null) => {
   if (!path) return null;
+  if (path.startsWith("http://localhost") || path.startsWith("http://127.0.0.1")) {
+    const uploadIdx = path.indexOf("/uploads/");
+    if (uploadIdx !== -1) {
+      return `${BASE_URL}${path.slice(uploadIdx)}`;
+    }
+  }
   if (path.startsWith("http")) return path;
   if (path.startsWith("file://") || path.startsWith("data:")) return path;
   return `${BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
