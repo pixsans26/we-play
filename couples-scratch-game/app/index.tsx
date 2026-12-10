@@ -43,7 +43,7 @@ export default function EntryScreen() {
 
     // 2. No user and onboarding done (or user not logged in)
     if (!user) {
-      router.replace("/(auth)/signup");
+      router.replace("/(auth)/login");
       return;
     }
 
@@ -66,6 +66,8 @@ export default function EntryScreen() {
                 partnerBUid: record.partnerBUid ?? null,
                 partnerAName: record.partnerAName,
                 partnerBName: record.partnerBName ?? null,
+                partnerAEmail: record.partnerAEmail ?? record.partnerAUser?.email ?? null,
+                partnerBEmail: record.partnerBEmail ?? record.partnerBUser?.email ?? null,
                 partnerAAge: record.partnerAAge ?? null,
                 partnerBAge: record.partnerBAge ?? null,
                 partnerAAvatar: record.partnerAAvatar ?? null,
@@ -109,6 +111,8 @@ export default function EntryScreen() {
           partnerBUid: record.partnerBUid ?? null,
           partnerAName: record.partnerAName,
           partnerBName: record.partnerBName ?? null,
+          partnerAEmail: record.partnerAEmail ?? record.partnerAUser?.email ?? null,
+          partnerBEmail: record.partnerBEmail ?? record.partnerBUser?.email ?? null,
           partnerAAge: record.partnerAAge ?? null,
           partnerBAge: record.partnerBAge ?? null,
           partnerAAvatar: record.partnerAAvatar ?? null,

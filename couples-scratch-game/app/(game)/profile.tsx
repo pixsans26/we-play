@@ -20,6 +20,7 @@ export default function ProfileScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const coupleProfile = useAuthStore((s) => s.coupleProfile);
+  const setCoupleProfile = useAuthStore((s) => s.setCoupleProfile);
   const isPartnerA = useAuthStore((s) => s.isPartnerA);
   const isDark = useThemeStore((s) => s.isDark);
   const theme = getTheme(isDark);
@@ -53,6 +54,36 @@ export default function ProfileScreen() {
     if (!coupleProfile) return;
     try {
       const BASE_URL = env.EXPO_PUBLIC_API_URL;
+
+      // Refresh latest couple profile (including emails, interests, age, gender)
+      if (user?.uid) {
+        apiFetch(`${BASE_URL}/api/couple/${encodeURIComponent(user.uid)}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((record) => {
+            if (record && record.partnerAName) {
+              setCoupleProfile({
+                id: record.id,
+                partnerAUid: record.partnerAUid,
+                partnerBUid: record.partnerBUid ?? null,
+                partnerAName: record.partnerAName,
+                partnerBName: record.partnerBName ?? null,
+                partnerAEmail: record.partnerAEmail ?? record.partnerAUser?.email ?? null,
+                partnerBEmail: record.partnerBEmail ?? record.partnerBUser?.email ?? null,
+                partnerAAvatar: record.partnerAAvatar ?? null,
+                partnerBAvatar: record.partnerBAvatar ?? null,
+                partnerAAge: record.partnerAAge ?? null,
+                partnerBAge: record.partnerBAge ?? null,
+                partnerAGender: record.partnerAGender ?? null,
+                partnerBGender: record.partnerBGender ?? null,
+                whatALikes: record.whatALikes ?? null,
+                whatBLikes: record.whatBLikes ?? null,
+                status: record.status ?? null,
+                inviteCode: record.inviteCode ?? null,
+              });
+            }
+          })
+          .catch(() => {});
+      }
 
       const resA = await apiFetch(`${BASE_URL}/api/progress/${coupleProfile.partnerAUid}`);
       let pA = { currentLevel: 1, scratchCount: 0, completedCount: 0 };
@@ -276,129 +307,174 @@ export default function ProfileScreen() {
           </Reanimated.View>
 
           {/* Partner Cards (YOU shown first) */}
-          {isPartnerA ? (
-            <Reanimated.View entering={FadeInDown.delay(300).duration(400)}>
-              {/* Partner A card (YOU) */}
-              <LinearGradient colors={isDark ? [theme.card.bg as string, theme.card.bg as string] : ["#fdf2f8", "#ffffff"]} style={{ borderRadius: 24, padding: 20, marginBottom: 12, borderWidth: isDark ? 0 : 1, borderColor: theme.card.border, shadowColor: isDark ? "transparent" : theme.accent, shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.05, shadowRadius: 8, elevation: isDark ? 0 : 2 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-                  <View style={{ width: 48, height: 48, borderRadius: 24, overflow: "hidden", backgroundColor: isDark ? "rgba(233,30,140,0.3)" : "#fce7f3", alignItems: "center", justifyContent: "center" }}>
-                    {coupleProfile?.partnerAAvatar ? (
-                      <Image source={getAvatarSource(coupleProfile.partnerAAvatar)} style={{ width: "100%", height: "100%" }} />
-                    ) : (
-                      <MaterialCommunityIcons name={coupleProfile?.partnerAGender?.toLowerCase() === "female" ? "face-woman" : coupleProfile?.partnerAGender?.toLowerCase() === "male" ? "face-man" : "account"} size={28} color={isDark ? "#fbcfe8" : "#db2777"} />
-                    )}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                      <Text style={{ color: isDark ? "#ffffff" : "#0f172a", fontSize: 17,  fontFamily: "DynaPuff_700Bold" }}>{partnerAName}</Text>
-                    </View>
-                    <Text style={{ color: isDark ? "rgba(255,255,255,0.8)" : "#475569", fontSize: 13, marginTop: 2, fontWeight: "600" }}>
-                      {coupleProfile?.partnerAAge ? `Age ${coupleProfile.partnerAAge}` : ""}
-                      {coupleProfile?.partnerAAge && coupleProfile?.partnerAGender ? " · " : ""}
-                      {coupleProfile?.partnerAGender ?? ""}
-                    </Text>
-                  </View>
-                  <View style={{ backgroundColor: "#10b981", borderRadius: 999, overflow: "hidden", paddingHorizontal: 12, paddingVertical: 6 }}>
-                    <Text style={{ color: "#ffffff", fontSize: 11,  fontFamily: "DynaPuff_700Bold" }}>YOU</Text>
-                  </View>
-                </View>
-              </LinearGradient>
+          <Reanimated.View entering={FadeInDown.delay(300).duration(400)}>
+            {(() => {
+              const partnerADetails = {
+                key: "partnerA",
+                name: partnerAName,
+                email: coupleProfile?.partnerAEmail ?? coupleProfile?.partnerAUser?.email ?? (isPartnerA ? user?.email : null) ?? null,
+                age: coupleProfile?.partnerAAge ?? null,
+                gender: coupleProfile?.partnerAGender ?? null,
+                avatar: coupleProfile?.partnerAAvatar ?? null,
+                likes: coupleProfile?.whatALikes ?? null,
+                isYou: isPartnerA,
+                isUnlinked: false,
+                tintBg: isDark ? [theme.card.bg as string, theme.card.bg as string] : ["#fdf2f8", "#ffffff"],
+                avatarBg: isDark ? "rgba(233,30,140,0.3)" : "#fce7f3",
+                iconColor: isDark ? "#fbcfe8" : "#db2777",
+                shadowCol: theme.accent,
+              };
+              const partnerBDetails = {
+                key: "partnerB",
+                name: partnerBName,
+                email: coupleProfile?.partnerBEmail ?? coupleProfile?.partnerBUser?.email ?? (!isPartnerA ? user?.email : null) ?? null,
+                age: coupleProfile?.partnerBAge ?? null,
+                gender: coupleProfile?.partnerBGender ?? null,
+                avatar: coupleProfile?.partnerBAvatar ?? null,
+                likes: coupleProfile?.whatBLikes ?? null,
+                isYou: !isPartnerA,
+                isUnlinked: !isLinked,
+                tintBg: isDark ? [theme.card.bg as string, theme.card.bg as string] : ["#faf5ff", "#ffffff"],
+                avatarBg: isDark ? "rgba(168,85,247,0.3)" : "#f3e8ff",
+                iconColor: isDark ? "#e9d5ff" : "#9333ea",
+                shadowCol: "#a855f7",
+              };
 
-              {/* Partner B card */}
-              <LinearGradient colors={isDark ? [theme.card.bg as string, theme.card.bg as string] : ["#faf5ff", "#ffffff"]} style={{ borderRadius: 24, padding: 20, marginBottom: 20, borderWidth: isDark ? 0 : 1, borderColor: theme.card.border, shadowColor: isDark ? "transparent" : "#a855f7", shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.05, shadowRadius: 8, elevation: isDark ? 0 : 2 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-                  <View style={{ width: 48, height: 48, borderRadius: 24, overflow: "hidden", backgroundColor: isDark ? "rgba(168,85,247,0.3)" : "#f3e8ff", alignItems: "center", justifyContent: "center" }}>
-                    {coupleProfile?.partnerBAvatar ? (
-                      <Image source={getAvatarSource(coupleProfile.partnerBAvatar)} style={{ width: "100%", height: "100%" }} />
-                    ) : (
-                      <MaterialCommunityIcons name={coupleProfile?.partnerBGender?.toLowerCase() === "female" ? "face-woman" : coupleProfile?.partnerBGender?.toLowerCase() === "male" ? "face-man" : "account"} size={28} color={isDark ? "#e9d5ff" : "#9333ea"} />
-                    )}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                      <Text style={{ color: isDark ? "#ffffff" : "#0f172a", fontSize: 17,  fontFamily: "DynaPuff_700Bold" }}>{!isLinked ? "Not Linked" : partnerBName}</Text>
-                    </View>
-                    {!isLinked ? (
-                      <TouchableOpacity onPress={() => router.push("/(game)/partner")} style={{ marginTop: 6, alignSelf: "flex-start", backgroundColor: "#3b82f6", paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12 }}>
-                        <Text style={{ color: "#ffffff", fontSize: 12,  fontFamily: "Nunito_700Bold" }}>Link Partner</Text>
-                      </TouchableOpacity>
-                    ) : (
-                      <Text style={{ color: isDark ? "rgba(255,255,255,0.8)" : "#475569", fontSize: 13, marginTop: 2, fontWeight: "600" }}>
-                        {coupleProfile?.partnerBAge ? `Age ${coupleProfile.partnerBAge}` : ""}
-                        {coupleProfile?.partnerBAge && coupleProfile?.partnerBGender ? " · " : ""}
-                        {coupleProfile?.partnerBGender ?? ""}
-                      </Text>
-                    )}
-                  </View>
-                </View>
-              </LinearGradient>
-            </Reanimated.View>
-          ) : (
-            <Reanimated.View entering={FadeInDown.delay(300).duration(400)}>
-              {/* Partner B card (YOU) */}
-              <LinearGradient colors={isDark ? [theme.card.bg as string, theme.card.bg as string] : ["#faf5ff", "#ffffff"]} style={{ borderRadius: 24, padding: 20, marginBottom: 12, borderWidth: isDark ? 0 : 1, borderColor: theme.card.border, shadowColor: isDark ? "transparent" : "#a855f7", shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.05, shadowRadius: 8, elevation: isDark ? 0 : 2 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-                  <View style={{ width: 48, height: 48, borderRadius: 24, overflow: "hidden", backgroundColor: isDark ? "rgba(168,85,247,0.3)" : "#f3e8ff", alignItems: "center", justifyContent: "center" }}>
-                    {coupleProfile?.partnerBAvatar ? (
-                      <Image source={getAvatarSource(coupleProfile.partnerBAvatar)} style={{ width: "100%", height: "100%" }} />
-                    ) : (
-                      <MaterialCommunityIcons name={coupleProfile?.partnerBGender?.toLowerCase() === "female" ? "face-woman" : coupleProfile?.partnerBGender?.toLowerCase() === "male" ? "face-man" : "account"} size={28} color={isDark ? "#e9d5ff" : "#9333ea"} />
-                    )}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                      <Text style={{ color: isDark ? "#ffffff" : "#0f172a", fontSize: 17,  fontFamily: "DynaPuff_700Bold" }}>{partnerBName}</Text>
-                    </View>
-                    <Text style={{ color: isDark ? "rgba(255,255,255,0.8)" : "#475569", fontSize: 13, marginTop: 2, fontWeight: "600" }}>
-                      {coupleProfile?.partnerBAge ? `Age ${coupleProfile.partnerBAge}` : ""}
-                      {coupleProfile?.partnerBAge && coupleProfile?.partnerBGender ? " · " : ""}
-                      {coupleProfile?.partnerBGender ?? ""}
-                    </Text>
-                  </View>
-                  <View style={{ backgroundColor: "#10b981", borderRadius: 999, overflow: "hidden", paddingHorizontal: 12, paddingVertical: 6 }}>
-                    <Text style={{ color: "#ffffff", fontSize: 11,  fontFamily: "DynaPuff_700Bold" }}>YOU</Text>
-                  </View>
-                </View>
-              </LinearGradient>
+              const orderedPartners = isPartnerA
+                ? [partnerADetails, partnerBDetails]
+                : [partnerBDetails, partnerADetails];
 
-              {/* Partner A card */}
-              <LinearGradient colors={isDark ? [theme.card.bg as string, theme.card.bg as string] : ["#fdf2f8", "#ffffff"]} style={{ borderRadius: 24, padding: 20, marginBottom: 20, borderWidth: isDark ? 0 : 1, borderColor: theme.card.border, shadowColor: isDark ? "transparent" : theme.accent, shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.05, shadowRadius: 8, elevation: isDark ? 0 : 2 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-                  <View style={{ width: 48, height: 48, borderRadius: 24, overflow: "hidden", backgroundColor: isDark ? "rgba(233,30,140,0.3)" : "#fce7f3", alignItems: "center", justifyContent: "center" }}>
-                    {coupleProfile?.partnerAAvatar ? (
-                      <Image source={getAvatarSource(coupleProfile.partnerAAvatar)} style={{ width: "100%", height: "100%" }} />
-                    ) : (
-                      <MaterialCommunityIcons name={coupleProfile?.partnerAGender?.toLowerCase() === "female" ? "face-woman" : coupleProfile?.partnerAGender?.toLowerCase() === "male" ? "face-man" : "account"} size={28} color={isDark ? "#fbcfe8" : "#db2777"} />
-                    )}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                      <Text style={{ color: isDark ? "#ffffff" : "#0f172a", fontSize: 17,  fontFamily: "DynaPuff_700Bold" }}>{!isLinked ? "Not Linked" : partnerAName}</Text>
-                    </View>
-                    {!isLinked ? (
-                      <TouchableOpacity onPress={() => router.push("/(game)/partner")} style={{ marginTop: 6, alignSelf: "flex-start", backgroundColor: "#3b82f6", paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12 }}>
-                        <Text style={{ color: "#ffffff", fontSize: 12,  fontFamily: "Nunito_700Bold" }}>Link Partner</Text>
-                      </TouchableOpacity>
-                    ) : (
-                      <Text style={{ color: isDark ? "rgba(255,255,255,0.8)" : "#475569", fontSize: 13, marginTop: 2, fontWeight: "600" }}>
-                        {coupleProfile?.partnerAAge ? `Age ${coupleProfile.partnerAAge}` : ""}
-                        {coupleProfile?.partnerAAge && coupleProfile?.partnerAGender ? " · " : ""}
-                        {coupleProfile?.partnerAGender ?? ""}
-                      </Text>
-                    )}
-                  </View>
-                </View>
-              </LinearGradient>
-            </Reanimated.View>
-          )}
+              return orderedPartners.map((p, idx) => {
+                const interestsList = p.likes
+                  ? p.likes.split(",").map((s) => s.trim()).filter(Boolean)
+                  : [];
 
-          {/* Account */}
-          <Reanimated.View entering={FadeInDown.delay(500).duration(400)} style={{ borderRadius: 32, overflow: "hidden", marginBottom: 20 }}>
-            <BlurView intensity={isDark ? 40 : 60} tint={isDark ? "dark" : "light"} style={{ borderRadius: 32, overflow: "hidden", padding: 18 }}>
+                return (
+                  <LinearGradient
+                    key={p.key}
+                    colors={p.tintBg as any}
+                    style={{
+                      borderRadius: 24,
+                      padding: 20,
+                      marginBottom: idx === 0 ? 12 : 20,
+                      borderWidth: isDark ? 0 : 1,
+                      borderColor: theme.card.border,
+                      shadowColor: isDark ? "transparent" : p.shadowCol,
+                      shadowOffset: { width: 0, height: 4 },
+                      shadowOpacity: 0.05,
+                      shadowRadius: 8,
+                      elevation: isDark ? 0 : 2,
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+                      <View style={{ width: 52, height: 52, borderRadius: 26, overflow: "hidden", backgroundColor: p.avatarBg, alignItems: "center", justifyContent: "center" }}>
+                        {p.avatar ? (
+                          <Image source={getAvatarSource(p.avatar)} style={{ width: "100%", height: "100%" }} />
+                        ) : (
+                          <MaterialCommunityIcons
+                            name={p.gender?.toLowerCase() === "female" ? "face-woman" : p.gender?.toLowerCase() === "male" ? "face-man" : "account"}
+                            size={30}
+                            color={p.iconColor}
+                          />
+                        )}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <Text style={{ color: isDark ? "#ffffff" : "#0f172a", fontSize: 17, fontFamily: "DynaPuff_700Bold" }}>
+                            {p.isUnlinked ? "Not Linked" : p.name}
+                          </Text>
+                        </View>
+                        {p.isUnlinked ? (
+                          <TouchableOpacity onPress={() => router.push("/(game)/partner")} style={{ marginTop: 6, alignSelf: "flex-start", backgroundColor: "#3b82f6", paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12 }}>
+                            <Text style={{ color: "#ffffff", fontSize: 12, fontFamily: "Nunito_700Bold" }}>Link Partner</Text>
+                          </TouchableOpacity>
+                        ) : (
+                          <>
+                            <Text style={{ color: isDark ? "rgba(255,255,255,0.8)" : "#475569", fontSize: 13, marginTop: 2, fontWeight: "600" }}>
+                              {p.age ? `Age ${p.age}` : "Age not set"}
+                              {p.gender ? ` · ${p.gender}` : ""}
+                            </Text>
+                            {p.email ? (
+                              <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 4 }}>
+                                <Ionicons name="mail-outline" size={13} color={isDark ? "rgba(255,255,255,0.65)" : "#64748b"} />
+                                <Text style={{ color: isDark ? "rgba(255,255,255,0.75)" : "#475569", fontSize: 12, fontFamily: "Nunito_700Bold" }} numberOfLines={1}>
+                                  {p.email}
+                                </Text>
+                              </View>
+                            ) : null}
+                          </>
+                        )}
+                      </View>
+                      <View style={{ backgroundColor: p.isYou ? "#10b981" : (p.isUnlinked ? "#64748b" : "#ec4899"), borderRadius: 999, overflow: "hidden", paddingHorizontal: 12, paddingVertical: 6 }}>
+                        <Text style={{ color: "#ffffff", fontSize: 11, fontFamily: "DynaPuff_700Bold" }}>
+                          {p.isYou ? "YOU" : (p.isUnlinked ? "PENDING" : "PARTNER")}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Interests / What They Like */}
+                    {!p.isUnlinked && (
+                      <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: isDark ? "rgba(255,255,255,0.1)" : "rgba(15,23,42,0.08)" }}>
+                        <Text style={{ color: isDark ? "rgba(255,255,255,0.65)" : "#64748b", fontSize: 11, fontFamily: "Nunito_700Bold", marginBottom: 8, textTransform: "uppercase", letterSpacing: 0.6 }}>
+                          Interests & Preferences
+                        </Text>
+                        {interestsList.length > 0 ? (
+                          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                            {interestsList.map((tag) => (
+                              <View
+                                key={tag}
+                                style={{
+                                  paddingHorizontal: 10,
+                                  paddingVertical: 5,
+                                  borderRadius: 999,
+                                  backgroundColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(236,72,153,0.1)",
+                                  borderWidth: 1,
+                                  borderColor: isDark ? "rgba(255,255,255,0.15)" : "rgba(236,72,153,0.2)",
+                                }}
+                              >
+                                <Text style={{ color: isDark ? "#f9a8d4" : "#be185d", fontSize: 12, fontFamily: "Nunito_700Bold" }}>
+                                  {tag}
+                                </Text>
+                              </View>
+                            ))}
+                          </View>
+                        ) : (
+                          <Text style={{ color: isDark ? "rgba(255,255,255,0.45)" : "#94a3b8", fontSize: 12, fontStyle: "italic" }}>
+                            No interests added yet
+                          </Text>
+                        )}
+                      </View>
+                    )}
+                  </LinearGradient>
+                );
+              });
+            })()}
+          </Reanimated.View>
+
+          {/* Account & Connection Info */}
+          <Reanimated.View entering={FadeInDown.delay(500).duration(400)} style={{ borderRadius: 24, overflow: "hidden", marginBottom: 20 }}>
+            <BlurView intensity={isDark ? 40 : 60} tint={isDark ? "dark" : "light"} style={{ borderRadius: 24, overflow: "hidden", padding: 18, gap: 10 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                 <Ionicons name="mail-outline" size={18} color={isDark ? "#ffffff" : "#4c0519"} />
-                <Text style={{ color: isDark ? "#ffffff" : "#4c0519", fontSize: 14, fontWeight: "600" }}>{user?.email ?? "No email"}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: isDark ? "rgba(255,255,255,0.6)" : "#64748b", fontSize: 11, fontFamily: "Nunito_700Bold" }}>Signed-in Account</Text>
+                  <Text style={{ color: isDark ? "#ffffff" : "#4c0519", fontSize: 14, fontWeight: "600" }}>{user?.email ?? "No email"}</Text>
+                </View>
               </View>
+              {coupleProfile?.inviteCode ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: isDark ? "rgba(255,255,255,0.1)" : "rgba(15,23,42,0.08)" }}>
+                  <Ionicons name="key-outline" size={18} color={isDark ? "#ffffff" : "#4c0519"} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: isDark ? "rgba(255,255,255,0.6)" : "#64748b", fontSize: 11, fontFamily: "Nunito_700Bold" }}>Couple Invite Code</Text>
+                    <Text style={{ color: isDark ? "#ffffff" : "#4c0519", fontSize: 14, fontFamily: "DynaPuff_700Bold", letterSpacing: 1.5 }}>{coupleProfile.inviteCode}</Text>
+                  </View>
+                  <View style={{ backgroundColor: isLinked ? "rgba(16,185,129,0.2)" : "rgba(245,158,11,0.2)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+                    <Text style={{ color: isLinked ? "#10b981" : "#f59e0b", fontSize: 11, fontFamily: "Nunito_700Bold" }}>
+                      {isLinked ? "Connected" : "Pending"}
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
             </BlurView>
           </Reanimated.View>
 

@@ -160,7 +160,7 @@ export default function GameLayout() {
   }
 
   if (!user) {
-    return <Redirect href="/(auth)/signup" />;
+    return <Redirect href="/(auth)/login" />;
   }
 
   if (!coupleProfile || !coupleProfile.partnerAName) {

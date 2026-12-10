@@ -19,6 +19,7 @@ import { signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { useAuthStore } from "@/store/authStore";
 import { showConfirm, showAlert } from "@/lib/alert";
+import { ConfirmModal } from "@/components/ConfirmModal";
 import { useThemeStore, getTheme } from "@/store/themeStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useHistoryStore } from "@/store/historyStore";
@@ -91,6 +92,10 @@ export default function SettingsScreen() {
   const { resetHistory } = useScratchHistory();
   const theme = getTheme(isDark);
 
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+
   const bgAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -103,22 +108,20 @@ export default function SettingsScreen() {
   }, []);
 
   function handleLogout() {
-    showConfirm(
-      "Log Out",
-      "Are you sure you want to log out?",
-      async () => {
-        try {
-          await signOut(auth);
-        } catch (e) {
-          console.warn("[SignOut Error]", e);
-        }
-        setUser(null);
-        setSessionToken(null);
-        setCoupleProfile(null);
-        router.replace("/(auth)/login");
-      },
-      { confirmText: "Log Out", isDestructive: true }
-    );
+    setShowLogoutModal(true);
+  }
+
+  async function confirmLogout() {
+    setShowLogoutModal(false);
+    try {
+      await signOut(auth);
+    } catch (e) {
+      console.warn("[SignOut Error]", e);
+    }
+    setUser(null);
+    setSessionToken(null);
+    setCoupleProfile(null);
+    router.replace("/(auth)/login");
   }
 
   function handleResetHistory() {
@@ -190,39 +193,42 @@ export default function SettingsScreen() {
 
   function handleDeleteAccount() {
     if (!user?.uid) return;
+    setShowDeleteModal(true);
+  }
+
+  async function confirmDeleteAccount() {
+    if (!user?.uid) return;
     const userUidStr = user.uid;
-    showConfirm(
-      "Delete Account",
-      "Are you sure you want to delete your account? This will permanently delete your couple profile and all your progress. This action cannot be undone.",
-      async () => {
+    setIsDeletingAccount(true);
+    try {
+      const res = await apiFetch(`${BASE_URL}/api/couple/uid/${userUidStr}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        await resetHistory(userUidStr);
+        if (coupleProfile?.partnerBUid) await resetHistory(coupleProfile.partnerBUid);
+        setHistoryAll([]);
+        setCoupleProfile(null);
         try {
-          const res = await apiFetch(`${BASE_URL}/api/couple/uid/${userUidStr}`, {
-            method: "DELETE"
-          });
-          if (res.ok) {
-            // Wipe local state
-            await resetHistory(userUidStr);
-            if (coupleProfile?.partnerBUid) await resetHistory(coupleProfile.partnerBUid);
-            setHistoryAll([]);
-            setCoupleProfile(null);
-            try {
-              await signOut(auth);
-            } catch {}
-            setUser(null);
-            setSessionToken(null);
-            showAlert("Account Deleted", "Your account has been successfully deleted.", () => {
-              router.replace("/(auth)/login");
-            });
-          } else {
-            showAlert("Error", "Failed to delete account. Please try again.");
-          }
-        } catch (err) {
-          console.warn("Delete account error:", err);
-          showAlert("Error", "Could not delete account. Please try again later.");
-        }
-      },
-      { confirmText: "Delete", isDestructive: true }
-    );
+          await signOut(auth);
+        } catch {}
+        setUser(null);
+        setSessionToken(null);
+        setShowDeleteModal(false);
+        showAlert("Account Deleted", "Your account has been successfully deleted.", () => {
+          router.replace("/(auth)/login");
+        });
+      } else {
+        setShowDeleteModal(false);
+        showAlert("Error", "Failed to delete account. Please try again.");
+      }
+    } catch (err) {
+      console.warn("Delete account error:", err);
+      setShowDeleteModal(false);
+      showAlert("Error", "Could not delete account. Please try again later.");
+    } finally {
+      setIsDeletingAccount(false);
+    }
   }
 
   const heartColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.25)";
@@ -483,6 +489,35 @@ export default function SettingsScreen() {
         </ScrollView>
         </View>
       </FadingEdgeMask>
+
+      {/* Log Out Confirmation Popup */}
+      <ConfirmModal
+        visible={showLogoutModal}
+        title="Log Out"
+        message="Are you sure you want to log out of your Playzure account?"
+        confirmText="Log Out"
+        cancelText="Cancel"
+        icon="log-out-outline"
+        destructive
+        isDark={isDark}
+        onConfirm={confirmLogout}
+        onCancel={() => setShowLogoutModal(false)}
+      />
+
+      {/* Delete Account Confirmation Popup */}
+      <ConfirmModal
+        visible={showDeleteModal}
+        title="Delete Account"
+        message="Are you sure you want to delete your account? This will permanently delete your couple profile and all your progress. This action cannot be undone."
+        confirmText="Delete Account"
+        cancelText="Cancel"
+        icon="trash-outline"
+        destructive
+        loading={isDeletingAccount}
+        isDark={isDark}
+        onConfirm={confirmDeleteAccount}
+        onCancel={() => setShowDeleteModal(false)}
+      />
     </LinearGradient>
   );
 }

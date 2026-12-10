@@ -20,6 +20,8 @@ export interface CoupleProfile {
   partnerBUid: string | null;
   partnerAName: string;
   partnerBName: string | null;
+  partnerAEmail?: string | null;
+  partnerBEmail?: string | null;
   partnerAAvatar?: string | null;
   partnerBAvatar?: string | null;
   partnerAAge: number | null;
@@ -30,6 +32,8 @@ export interface CoupleProfile {
   whatBLikes: string | null;
   status?: string | null;
   inviteCode?: string | null;
+  partnerAUser?: { email?: string | null } | null;
+  partnerBUser?: { email?: string | null } | null;
 }
 
 export interface UserProgress {

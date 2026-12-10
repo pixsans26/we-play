@@ -12,6 +12,7 @@ import { useThemeStore, getTheme } from "@/store/themeStore";
 import { auth } from "@/lib/firebase";
 import { env } from "@/lib/env";
 import { showAlert } from "@/lib/alert";
+import { GoogleLogo } from "@/components/GoogleLogo";
 
 let GoogleSignin: any = null;
 if (Platform.OS !== "web") {
@@ -273,8 +274,8 @@ export default function SignupScreen() {
 
             {/* Google Sign-in */}
             <TouchableOpacity onPress={handleGoogleSignIn} disabled={isLoading} activeOpacity={0.85} style={{ marginTop: 16 }}>
-              <View style={{ backgroundColor: "#ffffff", borderRadius: 999, paddingVertical: 15, alignItems: "center", flexDirection: "row", justifyContent: "center" }}>
-                <Ionicons name="logo-google" size={20} color="#000000" style={{ marginRight: 10 }} />
+              <View style={{ backgroundColor: "#ffffff", borderRadius: 999, paddingVertical: 15, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 10 }}>
+                <GoogleLogo size={20} />
                 <Text style={{ color: "#000000", fontSize: 16,  fontFamily: "Nunito_700Bold" }}>Continue with Google</Text>
               </View>
             </TouchableOpacity>

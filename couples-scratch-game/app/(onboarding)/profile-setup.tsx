@@ -21,20 +21,22 @@ const AGES = Array.from({ length: 103 }, (_, i) => i + 18); // 18 to 120
 
 const AgeWheelPicker = ({ selectedAge, setAgeValue, theme, isDark }: { selectedAge: number, setAgeValue: (a: number) => void, theme: any, isDark: boolean }) => {
   const scrollY = useRef(new Animated.Value((selectedAge - 18) * 56)).current;
+  const scrollViewRef = useRef<any>(null);
 
   return (
-    <View style={{ width: "50%", height: 250, marginVertical: 20 }}>
+    <View style={{ width: "55%", height: 250, marginVertical: 20 }}>
       {/* Selection overlay */}
       <View style={{
         position: "absolute", top: "50%", left: 0, right: 0,
         height: 56, marginTop: -28,
         borderTopWidth: 2, borderBottomWidth: 2,
         borderColor: theme.accent,
-        backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.02)",
+        backgroundColor: isDark ? "rgba(217,70,239,0.14)" : "rgba(217,70,239,0.08)",
         borderRadius: 16,
         pointerEvents: "none"
       }} />
       <Animated.ScrollView
+        ref={scrollViewRef}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingVertical: 97 }}
         snapToInterval={56}
@@ -67,34 +69,42 @@ const AgeWheelPicker = ({ selectedAge, setAgeValue, theme, isDark }: { selectedA
 
           const scale = scrollY.interpolate({
             inputRange,
-            outputRange: [0.6, 0.8, 1.25, 0.8, 0.6],
+            outputRange: [0.68, 0.84, 1.25, 0.84, 0.68],
             extrapolate: 'clamp'
           });
 
           const opacity = scrollY.interpolate({
             inputRange,
-            outputRange: [0.1, 0.3, 1, 0.3, 0.1],
+            outputRange: [0.28, 0.58, 1, 0.58, 0.28],
             extrapolate: 'clamp'
           });
 
+          const isSelected = item === selectedAge;
+
           return (
-            <Animated.View
+            <Pressable
               key={item.toString()}
-              style={{
-                height: 56,
-                justifyContent: "center",
-                alignItems: "center",
-                transform: [{ scale }],
-                opacity
+              onPress={() => {
+                setAgeValue(item);
+                scrollViewRef.current?.scrollTo({ y: index * 56, animated: true });
               }}
             >
-              <Text style={{
-                fontSize: 28,
-                color: item === selectedAge ? theme.accent : theme.text,
-                
-                fontFamily: "DynaPuff_700Bold",
-              }}>{item}</Text>
-            </Animated.View>
+              <Animated.View
+                style={{
+                  height: 56,
+                  justifyContent: "center",
+                  alignItems: "center",
+                  transform: [{ scale }],
+                  opacity
+                }}
+              >
+                <Text style={{
+                  fontSize: 28,
+                  color: isSelected ? theme.accent : (isDark ? "#f8f0ff" : theme.card.text),
+                  fontFamily: "DynaPuff_700Bold",
+                }}>{item}</Text>
+              </Animated.View>
+            </Pressable>
           );
         })}
       </Animated.ScrollView>
